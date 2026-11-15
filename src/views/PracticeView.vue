@@ -97,15 +97,7 @@
         <div class="session-progress" aria-label="Session progress"><span :style="{ width: `${(currentIndex + 1) / session.total * 100}%` }"></span></div>
 
         <article v-if="currentItem" class="question-card">
-          <div class="question-meta">
-            <span>{{ currentItem.exercise_type === 'multiple_choice' ? 'Multiple choice' : 'Fill in the blank' }}</span>
-            <span>{{ currentItem.category_label }}</span>
-            <span class="difficulty-badge" :class="`difficulty-badge--${currentItem.difficulty || 'medium'}`">{{ capitalize(currentItem.difficulty || 'medium') }}</span>
-          </div>
-          <h2>{{ currentItem.prompt }}</h2>
-          <p v-if="showAnswerHint" class="answer-hint">
-            <span>{{ hintLabel }}</span><strong>{{ currentItem.hint }}</strong>
-          </p>
+          <h2>{{ displayPrompt }}</h2>
 
           <div v-if="currentItem.exercise_type === 'multiple_choice'" class="answer-options">
             <button v-for="(option, index) in currentItem.options" :key="option" type="button" :disabled="currentItem.answered" :class="optionClass(option)" @click="answer = option">
@@ -157,12 +149,16 @@ const scorePopoverOpen = ref(false)
 
 const currentItem = computed(() => session.value?.items?.[currentIndex.value] || null)
 const verbHintCategories = new Set(['verb_tense', 'subject_verb_agreement', 'other_grammar'])
-const showAnswerHint = computed(() => (
+const inlineHint = computed(() => (
   currentItem.value?.exercise_type === 'fill_blank' &&
   !!currentItem.value?.hint &&
   (verbHintCategories.has(currentItem.value.category) || currentItem.value.category === 'word_form')
-))
-const hintLabel = computed(() => currentItem.value?.category === 'word_form' ? 'Base word' : 'Suggested verb (infinitive)')
+) ? String(currentItem.value.hint).trim() : '')
+const displayPrompt = computed(() => {
+  const prompt = currentItem.value?.prompt || ''
+  if (!inlineHint.value || prompt.includes(`(${inlineHint.value})`)) return prompt
+  return prompt.replace(/_{2,}/, `(${inlineHint.value})$&`)
+})
 const canStart = computed(() => selectedMode.value === 'general' || !!overview.value?.personalized?.available)
 const summaryMessage = computed(() => {
   const score = session.value?.correct || 0
@@ -361,22 +357,22 @@ onBeforeUnmount(() => {
 .start-practice-button { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 50px; margin-top: 20px; padding: 0 18px; border: 0; border-radius: 12px; background: #6d28d9; color: #fff; font: inherit; font-weight: 900; cursor: pointer; }.start-practice-button:hover:not(:disabled), .primary-button:hover:not(:disabled) { background: #5b21b6; }.start-practice-button:disabled, .primary-button:disabled { opacity: .55; cursor: wait; }
 .practice-session { max-width: 860px; margin: 0 auto; padding: 24px; }.session-topline { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; color: var(--text); font-size: 12px; font-weight: 800; }.session-topline strong { justify-self: end; color: var(--text-h); }.session-exit { justify-self: start; padding: 0; border: 0; background: transparent; color: var(--brand-color); font: inherit; font-weight: 800; cursor: pointer; }
 .session-progress { height: 7px; margin: 16px 0 28px; overflow: hidden; border-radius: 999px; background: var(--accent-bg); }.session-progress span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #8b5cf6, #6d28d9); transition: width 250ms ease; }
-.question-card { padding: 4px 10px 8px; }.question-meta { display: flex; flex-wrap: wrap; gap: 8px; }.question-meta span { padding: 5px 8px; border-radius: 999px; background: var(--accent-bg); color: var(--brand-color); font-size: 10px; font-weight: 900; text-transform: uppercase; }.question-meta .difficulty-badge--easy { background: rgba(34, 197, 94, .13); color: #15803d; }.question-meta .difficulty-badge--medium { background: rgba(245, 158, 11, .14); color: #b45309; }.question-meta .difficulty-badge--hard { background: rgba(239, 68, 68, .12); color: #b91c1c; }.question-card h2 { margin: 20px 0 24px; font-size: clamp(22px, 4vw, 30px); line-height: 1.35; }
-:global(:root[data-theme='dark']) .question-meta .difficulty-badge--easy { color: #86efac; }
-:global(:root[data-theme='dark']) .question-meta .difficulty-badge--medium { color: #fcd34d; }
-:global(:root[data-theme='dark']) .question-meta .difficulty-badge--hard { color: #fca5a5; }
-.answer-hint { display: inline-flex; align-items: center; gap: 8px; margin: -10px 0 18px; padding: 7px 10px; border: 1px solid #ddd6fe; border-radius: 9px; background: var(--accent-bg); color: var(--text); font-size: 12px; }.answer-hint span { color: var(--brand-color); font-size: 10px; font-weight: 900; letter-spacing: .06em; text-transform: uppercase; }.answer-hint strong { color: var(--text-h); font-size: 13px; }
+.question-card { padding: 4px 10px 8px; }.question-card h2 { margin: 0 0 24px; font-size: clamp(22px, 4vw, 30px); line-height: 1.35; }
 .answer-options { display: grid; gap: 10px; }.answer-options button { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 9px 13px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text-h); text-align: left; cursor: pointer; }.answer-options button > span { display: grid; place-items: center; flex: 0 0 30px; height: 30px; border-radius: 8px; background: var(--accent-bg); color: var(--brand-color); }.answer-options button.is-selected { border-color: #7c3aed; background: var(--accent-bg); }.answer-options button.is-correct { border-color: #22c55e; background: rgba(34,197,94,.09); }.answer-options button.is-wrong { border-color: #ef4444; background: rgba(239,68,68,.08); }
 .fill-answer { display: grid; gap: 8px; }.fill-answer span { font-size: 12px; font-weight: 900; }.fill-answer input { height: 50px; box-sizing: border-box; padding: 0 14px; border: 1px solid var(--border); border-radius: 12px; outline: none; background: var(--surface); color: var(--text-h); font: inherit; }.fill-answer input:focus { border-color: #8b5cf6; box-shadow: 0 0 0 3px rgba(139,92,246,.15); }
 .answer-feedback { margin-top: 18px; padding: 16px; border: 1px solid; border-radius: 13px; }.answer-feedback > div { display: flex; justify-content: space-between; gap: 12px; }.answer-feedback > div strong, .answer-feedback > div span { color: inherit; }.answer-feedback p { margin: 10px 0 0; color: inherit; font-size: 13px; line-height: 1.55; }.answer-feedback.is-correct { border-color: #86efac; background: rgba(34,197,94,.08); color: #166534; }.answer-feedback.is-wrong { border-color: #fca5a5; background: rgba(239,68,68,.07); color: #991b1b; }
-:global(:root[data-theme='dark']) .answer-feedback.is-correct { color: #bbf7d0; }
-:global(:root[data-theme='dark']) .answer-feedback.is-wrong { color: #fecdd3; }
-:global(:root[data-theme='dark']) .answer-feedback.is-correct strong,
-:global(:root[data-theme='dark']) .answer-feedback.is-correct span,
-:global(:root[data-theme='dark']) .answer-feedback.is-correct p,
-:global(:root[data-theme='dark']) .answer-feedback.is-wrong strong,
-:global(:root[data-theme='dark']) .answer-feedback.is-wrong span,
-:global(:root[data-theme='dark']) .answer-feedback.is-wrong p { color: inherit; }
+:global(:root[data-theme='dark'] .answer-options button.is-correct),
+:global(:root[data-theme='dark'] .answer-options button.is-correct > span),
+:global(:root[data-theme='dark'] .answer-feedback.is-correct) { color: #4ade80; }
+:global(:root[data-theme='dark'] .answer-options button.is-wrong),
+:global(:root[data-theme='dark'] .answer-options button.is-wrong > span) { color: #fb7185; }
+:global(:root[data-theme='dark'] .answer-feedback.is-wrong),
+:global(:root[data-theme='dark'] .answer-feedback.is-wrong strong),
+:global(:root[data-theme='dark'] .answer-feedback.is-wrong span),
+:global(:root[data-theme='dark'] .answer-feedback.is-wrong p) { color: red; }
+:global(:root[data-theme='dark'] .answer-feedback.is-correct strong),
+:global(:root[data-theme='dark'] .answer-feedback.is-correct span),
+:global(:root[data-theme='dark'] .answer-feedback.is-correct p) { color: inherit; }
 .question-actions { display: flex; justify-content: flex-end; margin-top: 22px; }.primary-button, .secondary-button { min-height: 42px; padding: 0 17px; border-radius: 10px; font: inherit; font-weight: 900; cursor: pointer; }.primary-button { border: 0; background: #6d28d9; color: #fff; }.secondary-button { border: 1px solid var(--border); background: var(--surface); color: var(--text-h); }.fallback-note { margin: 18px 0 0; color: var(--text); font-size: 11px; text-align: center; }
 .practice-summary { max-width: 680px; margin: 0 auto; padding: 48px; text-align: center; }.summary-icon { display: grid; place-items: center; width: 62px; height: 62px; margin: 0 auto 18px; border-radius: 20px; background: #ede9fe; color: #6d28d9; font-size: 28px; }.practice-summary h2 { margin: 8px 0; font-size: 34px; }.practice-summary > p { color: var(--text); }.summary-score { height: 10px; margin: 26px 0; overflow: hidden; border-radius: 999px; background: var(--accent-bg); }.summary-score span { display: block; width: var(--score); height: 100%; background: linear-gradient(90deg,#8b5cf6,#22c55e); }.summary-actions { display: flex; justify-content: center; gap: 10px; }
 .practice-auth-card, .practice-state-card { max-width: 720px; margin: 55px auto; padding: 48px; text-align: center; }.practice-auth-card button { margin-top: 24px; min-height: 44px; padding: 0 18px; border: 0; border-radius: 10px; background: #6d28d9; color: #fff; font-weight: 900; cursor: pointer; }.practice-state-card { display: grid; justify-items: center; gap: 12px; color: var(--text); }.practice-spinner { width: 28px; height: 28px; border: 3px solid var(--border); border-top-color: #7c3aed; border-radius: 50%; animation: spin .8s linear infinite; }.practice-alert, .question-error { padding: 11px 13px; border: 1px solid #fecaca; border-radius: 10px; background: #fef2f2; color: #b91c1c; font-size: 13px; }.question-error { margin: 14px 0 0; }

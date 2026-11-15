@@ -13,7 +13,7 @@
           <span class="status-label">{{ statusMessage }}</span>
         </div>
       </div>
-      <div ref="toolbarRef" class="format-toolbar" role="toolbar" aria-label="Text formatting" @keydown.esc="closeToolbarMenus">
+      <div ref="toolbarRef" class="format-toolbar" role="toolbar" aria-label="Text formatting" @keydown.esc.stop.prevent="handleToolbarEscape">
           <button type="button" class="format-button grammar-issues-button" :class="{ 'has-issues': issueList.length > 0 }" :aria-expanded="issuesDrawerOpen" aria-controls="issues-sidebar" aria-label="Open grammar issues" title="Grammar issues" @click="openIssuesDrawer">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11" /><path d="m3.5 6 1.3 1.3L7 5M3.5 12l1.3 1.3L7 11M3.5 18l1.3 1.3L7 17" /></svg>
             <span v-if="issueList.length" class="grammar-issues-count" aria-hidden="true">{{ issueList.length > 99 ? '99+' : issueList.length }}</span>
@@ -55,13 +55,20 @@
             @close="closeToolbarMenus"
           />
           <span class="toolbar-divider" aria-hidden="true"></span>
+          <button ref="qualityTriggerRef" type="button" class="format-button mobile-analysis-trigger quality-trigger" :aria-label="qualityAssessment ? `Writing quality: ${qualityAssessment.overall_score} out of 100` : 'Open writing quality'" title="Writing quality" @click="openAnalysisModal('quality', $event.currentTarget)">
+            <strong v-if="qualityStatus === 'success' && qualityAssessment">{{ qualityAssessment.overall_score }}</strong>
+            <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19a8 8 0 1 1 16 0" /><path d="m12 15 4-5" /><path d="M7 17h.01M17 17h.01" /></svg>
+          </button>
+          <button ref="aiTriggerRef" type="button" class="format-button mobile-analysis-trigger ai-trigger" aria-label="Analyze document with AI Detector" title="AI Detector" :aria-busy="aiDetection.status === 'loading'" @click="analyzeWholeDocument($event.currentTarget)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a7 7 0 1 0 7 7" /><path d="m17 3 .6 1.8L19.5 5.5l-1.9.7L17 8l-.6-1.8-1.9-.7 1.9-.7L17 3Z" /><path d="m17 16 4 4" /></svg>
+          </button>
           <div class="toolbar-extras" :class="{ 'is-open': moreOpen }">
             <button ref="moreButtonRef" type="button" class="format-button more-button" :aria-expanded="moreOpen" aria-controls="toolbar-extra-controls" aria-label="More formatting" title="More formatting" @mousedown.prevent @click="toggleMore">
               <span class="more-button__label" aria-hidden="true">More ···</span>
               <svg class="more-button__icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="12" cy="19" r="1.8" /></svg>
             </button>
             <Teleport to="body" :disabled="!mobileMorePortal">
-            <div id="toolbar-extra-controls" class="toolbar-extra-controls" :class="{ 'is-mobile-open': mobileMorePortal && moreOpen }" :style="mobileMoreStyle" @keydown.esc.stop.prevent="closeMoreMenu">
+            <div id="toolbar-extra-controls" class="toolbar-extra-controls" :class="{ 'is-mobile-open': mobileMorePortal && moreOpen }" :style="mobileMoreStyle" @keydown.esc.stop.prevent="handleToolbarEscape">
               <button type="button" class="format-button format-button--bold" :class="{ 'is-active': toolbarState.bold }" :aria-pressed="toolbarState.bold" aria-label="Bold" title="Bold" @mousedown.prevent @click="editor?.chain().focus().toggleBold().run()">B</button>
               <button type="button" class="format-button format-button--italic" :class="{ 'is-active': toolbarState.italic }" :aria-pressed="toolbarState.italic" aria-label="Italic" title="Italic" @mousedown.prevent @click="editor?.chain().focus().toggleItalic().run()">I</button>
               <button type="button" class="format-button format-button--underline" :class="{ 'is-active': toolbarState.underline }" :aria-pressed="toolbarState.underline" aria-label="Underline" title="Underline" @mousedown.prevent @click="editor?.chain().focus().toggleUnderline().run()">U</button>
@@ -77,23 +84,37 @@
                   </div>
                 </Transition>
               </div>
-              <div class="toolbar-color-group">
-                <label class="format-button icon-button color-trigger" title="Text color">
+              <div class="toolbar-menu-wrap toolbar-color-group">
+                <button ref="textColorTriggerRef" type="button" class="format-button icon-button color-trigger" title="Text color" aria-label="Text color" aria-haspopup="menu" :aria-expanded="openToolbarMenu === 'textColor'" aria-controls="text-color-menu" @mousedown.prevent @click="toggleToolbarMenu('textColor')">
                   A<span class="color-swatch" :style="{ backgroundColor: toolbarState.color || DEFAULT_TEXT_COLOR }"></span>
-                  <input class="direct-color-input" type="color" aria-label="Text color" :value="toolbarState.color || DEFAULT_TEXT_COLOR" @change="setTextColor($event.target.value)" />
-                </label>
+                </button>
+                <Transition name="toolbar-menu">
+                  <div v-if="openToolbarMenu === 'textColor'" id="text-color-menu" class="toolbar-popover color-popover" role="menu" aria-label="Text color options">
+                    <label class="color-picker-row"><span>Choose color</span><input type="color" aria-label="Choose text color" :value="toolbarState.color || DEFAULT_TEXT_COLOR" @change="setTextColor($event.target.value)" /></label>
+                    <button type="button" role="menuitem" class="color-reset-button" :disabled="!toolbarState.color" @mousedown.prevent @click="resetTextColor">Reset text color</button>
+                  </div>
+                </Transition>
               </div>
-              <div class="toolbar-color-group">
-                <label class="format-button icon-button color-trigger" title="Text highlight color">
+              <div class="toolbar-menu-wrap toolbar-color-group">
+                <button ref="highlightColorTriggerRef" type="button" class="format-button icon-button color-trigger" title="Text highlight color" aria-label="Text highlight color" aria-haspopup="menu" :aria-expanded="openToolbarMenu === 'highlightColor'" aria-controls="highlight-color-menu" @mousedown.prevent @click="toggleToolbarMenu('highlightColor')">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 17 9-9 3 3-9 9H4zM13 8l2-2 3 3-2 2" /></svg><span class="color-swatch" :style="{ backgroundColor: toolbarState.backgroundColor || DEFAULT_HIGHLIGHT_COLOR }"></span>
-                  <input class="direct-color-input" type="color" aria-label="Text highlight color" :value="toolbarState.backgroundColor || DEFAULT_HIGHLIGHT_COLOR" @change="setTextBackground($event.target.value)" />
-                </label>
+                </button>
+                <Transition name="toolbar-menu">
+                  <div v-if="openToolbarMenu === 'highlightColor'" id="highlight-color-menu" class="toolbar-popover color-popover" role="menu" aria-label="Highlight color options">
+                    <label class="color-picker-row"><span>Choose highlight</span><input type="color" aria-label="Choose highlight color" :value="toolbarState.backgroundColor || DEFAULT_HIGHLIGHT_COLOR" @change="setTextBackground($event.target.value)" /></label>
+                    <button type="button" role="menuitem" class="color-reset-button" :disabled="!toolbarState.backgroundColor" @mousedown.prevent @click="resetTextBackground">Remove highlight</button>
+                  </div>
+                </Transition>
               </div>
+              <button type="button" class="format-button copy-button mobile-copy-button" :class="{ 'copy-button--success': copyState === 'copied', 'copy-button--error': copyState === 'error' }" :aria-label="copyLabel" :title="copyLabel" @click="copyAllText">
+                <svg v-if="copyState === 'copied'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg>
+                <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" /></svg>
+              </button>
             </div>
             </Teleport>
           </div>
           <span class="toolbar-divider" aria-hidden="true"></span>
-          <button type="button" class="format-button copy-button" :class="{ 'copy-button--success': copyState === 'copied', 'copy-button--error': copyState === 'error' }" :aria-label="copyLabel" :title="copyLabel" @click="copyAllText">
+          <button type="button" class="format-button copy-button desktop-copy-button" :class="{ 'copy-button--success': copyState === 'copied', 'copy-button--error': copyState === 'error' }" :aria-label="copyLabel" :title="copyLabel" @click="copyAllText">
             <svg v-if="copyState === 'copied'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg>
             <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" /></svg>
           </button>
@@ -148,6 +169,8 @@
           <button type="button" @mousedown.prevent @click="openCommentComposer">Add comment</button>
           <span class="comment-bubble-divider" aria-hidden="true"></span>
           <button type="button" @mousedown.prevent @click="openProfessionalRewrite">Professional rewrite</button>
+          <span class="comment-bubble-divider" aria-hidden="true"></span>
+          <button type="button" @mousedown.prevent @click="analyzeSelection">AI Detector</button>
         </bubble-menu>
         <div v-if="composer.visible" class="comment-composer" :style="composerStyle">
           <label for="comment-note">{{ composer.editingId ? 'Edit comment' : 'New comment' }}</label>
@@ -278,7 +301,7 @@
             </div>
           </div>
         </section>
-        <section id="analysis-panel-ai" class="ai-detector-panel analysis-tab-panel" :class="{ 'is-collapsed': aiDetectorCollapsed, 'is-active': activeAnalysisTab === 'ai' }" role="tabpanel" aria-labelledby="analysis-tab-ai">
+        <section id="analysis-panel-ai" ref="aiPanelRef" class="ai-detector-panel analysis-tab-panel" :class="{ 'is-collapsed': aiDetectorCollapsed, 'is-active': activeAnalysisTab === 'ai' }" role="tabpanel" aria-labelledby="analysis-tab-ai">
           <div class="ai-detector-header">
             <div>
               <h2 id="ai-detector-title">AI Detector</h2>
@@ -291,7 +314,7 @@
           <div id="ai-detector-content" class="ai-detector-content" :aria-busy="aiDetection.status === 'loading'">
             <template v-if="!appStore.user">
               <p>Sign in to analyze whether this text shows patterns associated with AI writing.</p>
-              <button type="button" class="ai-analyze-button" @click="requestAiDetection">Sign in to analyze</button>
+              <button type="button" class="ai-analyze-button" @click="analyzeFromSidebar">Sign in to analyze</button>
             </template>
             <template v-else>
               <p class="ai-detector-scope-hint">
@@ -303,7 +326,7 @@
               <p v-else-if="aiTargetCharacterCount > AI_DETECT_MAX_CHARACTERS" class="ai-detector-hint ai-detector-hint--error">
                 AI Detector supports up to {{ AI_DETECT_MAX_CHARACTERS.toLocaleString() }} characters.
               </p>
-              <button type="button" class="ai-analyze-button" :disabled="!canRunAiDetection || aiDetection.status === 'loading'" @click="requestAiDetection">
+              <button type="button" class="ai-analyze-button" :disabled="!canRunAiDetection || aiDetection.status === 'loading'" @click="analyzeFromSidebar">
                 {{ aiDetection.status === 'loading' ? 'Analyzing…' : aiDetection.status === 'success' ? 'Analyze again' : aiSelection.active ? 'Analyze selection' : 'Analyze document' }}
               </button>
 
@@ -383,6 +406,64 @@
     </div>
 
     <Teleport to="body">
+      <Transition name="analysis-modal">
+        <div v-if="analysisModal" class="analysis-modal-overlay" :style="mobileMoreStyle" @mousedown.self="closeAnalysisModal">
+          <section ref="analysisModalRef" class="analysis-modal" role="dialog" aria-modal="true" :aria-labelledby="analysisModal === 'quality' ? 'mobile-quality-title' : 'mobile-ai-title'" tabindex="-1" @keydown.esc.stop.prevent="closeAnalysisModal" @keydown.tab="trapAnalysisModalFocus">
+            <header class="analysis-modal-header">
+              <div>
+                <span>Writing analysis</span>
+                <h2 v-if="analysisModal === 'quality'" id="mobile-quality-title">Writing quality</h2>
+                <h2 v-else id="mobile-ai-title">AI Detector</h2>
+              </div>
+              <button type="button" class="analysis-modal-close" :aria-label="`Close ${analysisModal === 'quality' ? 'writing quality' : 'AI Detector'}`" @click="closeAnalysisModal">&times;</button>
+            </header>
+
+            <div v-if="analysisModal === 'quality'" class="analysis-modal-body quality-card" :aria-busy="qualityStatus === 'loading'">
+              <template v-if="qualityStatus === 'success' && qualityAssessment">
+                <div class="quality-chart" :style="{ '--quality-score': qualityAssessment.overall_score || 0 }">
+                  <div class="quality-chart__center"><strong>{{ qualityAssessment.overall_score }}</strong><span>/100</span></div>
+                </div>
+                <div class="quality-bars">
+                  <div v-for="criterion in qualityCriteria" :key="criterion.key" class="quality-bar-row" :class="`quality-bar-row--${criterion.key}`">
+                    <div><span>{{ criterion.label }}</span><strong>{{ criterion.score ?? '–' }}</strong></div>
+                    <div class="quality-meter" aria-hidden="true"><span :style="{ width: `${criterion.score || 0}%` }"></span></div>
+                  </div>
+                </div>
+              </template>
+              <div v-else class="quality-state" :class="{ 'quality-state--error': qualityStatus === 'error' }">
+                <span v-if="qualityStatus === 'loading'" class="rewrite-spinner" aria-hidden="true"></span>
+                <p v-if="documentWordCount < QUALITY_MIN_WORDS">Add {{ QUALITY_MIN_WORDS - documentWordCount }} more word(s) to calculate writing quality.</p>
+                <p v-else-if="documentCharacterCount > QUALITY_MAX_CHARACTERS">Writing Quality supports up to {{ QUALITY_MAX_CHARACTERS.toLocaleString() }} characters.</p>
+                <p v-else-if="qualityStatus === 'scheduled'">Writing Quality will update after you stop typing.</p>
+                <p v-else-if="qualityStatus === 'loading'">Analyzing writing quality…</p>
+                <template v-else-if="qualityStatus === 'error'"><p>{{ qualityError }}</p><button type="button" @click="retryQualityAssessment">Try again</button></template>
+                <p v-else>Writing Quality is ready to analyze this text.</p>
+              </div>
+            </div>
+
+            <div v-else class="analysis-modal-body ai-detector-content" :aria-busy="aiDetection.status === 'loading'">
+              <p class="ai-detector-scope-hint">{{ aiDetection.scope === 'selection' ? `Selected passage: ${aiRequestedCharacterCount.toLocaleString()} characters` : `Full document: ${aiRequestedCharacterCount.toLocaleString()} characters` }}</p>
+              <p v-if="aiRequestedCharacterCount < AI_DETECT_MIN_CHARACTERS" class="ai-detector-hint">Add {{ AI_DETECT_MIN_CHARACTERS - aiRequestedCharacterCount }} more character(s) to the {{ aiDetection.scope === 'selection' ? 'selection' : 'document' }}.</p>
+              <p v-else-if="aiRequestedCharacterCount > AI_DETECT_MAX_CHARACTERS" class="ai-detector-hint ai-detector-hint--error">AI Detector supports up to {{ AI_DETECT_MAX_CHARACTERS.toLocaleString() }} characters.</p>
+              <template v-else-if="!appStore.user"><p class="ai-detector-message">Sign in to analyze whether this text shows patterns associated with AI writing.</p><button type="button" class="ai-analyze-button" @click="resumePendingAiDetection">Sign in to analyze</button></template>
+              <div v-else-if="aiDetection.status === 'loading'" class="ai-detector-message" role="status"><span class="rewrite-spinner" aria-hidden="true"></span>Analyzing writing patterns…</div>
+              <p v-else-if="aiDetection.status === 'error'" class="ai-detector-message ai-detector-message--error" role="alert">{{ aiDetection.error }}</p>
+              <p v-else-if="aiDetection.status === 'stale'" class="ai-detector-message" role="status">Text changed — analyze again.</p>
+              <div v-else-if="aiDetection.status === 'success' && aiDetection.result" class="ai-detector-result">
+                <p class="ai-detector-scope-result">Analyzed {{ aiDetection.scope === 'selection' ? 'the selected passage' : 'the full document' }}.</p>
+                <p v-if="aiDetection.result.low_confidence" class="ai-confidence-warning" role="status">Confidence is low for this result. Add more continuous prose and review it carefully.</p>
+                <div class="ai-verdict"><div class="ai-score-ring" :style="{ '--ai-score': aiScorePercent }"><strong>{{ aiScorePercent }}%</strong></div><div><strong>{{ aiVerdictLabel }}</strong><span>{{ aiFractionPercent }}% of the text shows AI-like patterns</span></div></div>
+                <div v-if="topAiSegments.length" class="ai-segment-list">
+                  <h3>Passages to review</h3>
+                  <button v-for="segment in topAiSegments" :key="`${segment.start}-${segment.end}`" type="button" @click="focusAiSegment(segment)"><span>{{ Math.round(segment.score * 100) }}%</span><q>{{ segment.text }}</q></button>
+                </div>
+                <p v-else class="ai-detector-hint">No individual passages were flagged for review.</p>
+                <p class="ai-detector-disclaimer">This result is an estimate and should not be treated as proof.</p>
+              </div>
+            </div>
+          </section>
+        </div>
+      </Transition>
       <div v-if="decision.visible" class="decision-overlay">
         <section class="decision-dialog" role="dialog" aria-modal="true" aria-labelledby="document-decision-title">
           <p class="dialog-eyebrow">{{ decision.mode === 'replace' ? 'Open document' : 'Unsaved changes' }}</p>
@@ -498,6 +579,12 @@ const appStore = useAppStore()
 const toolbarRef = ref(null)
 const moreButtonRef = ref(null)
 const alignmentTriggerRef = ref(null)
+const textColorTriggerRef = ref(null)
+const highlightColorTriggerRef = ref(null)
+const qualityTriggerRef = ref(null)
+const aiTriggerRef = ref(null)
+const aiPanelRef = ref(null)
+const analysisModalRef = ref(null)
 const moreOpen = ref(false)
 const mobileMorePortal = ref(false)
 const mobileViewportBottomInset = ref(0)
@@ -564,6 +651,9 @@ const documentWordCount = ref(0)
 const documentCharacterCount = ref(0)
 const aiDetection = reactive({ status: 'idle', result: null, error: '', snapshotText: '', scope: 'document' })
 const aiSelection = reactive({ active: false, characters: 0 })
+const analysisModal = ref(null)
+let analysisModalReturnFocus = null
+let pendingAiSnapshot = null
 const conflictDocument = ref(null)
 const decision = reactive({ visible: false, resolve: null, mode: 'unsaved' })
 const titleDialog = reactive({ visible: false, title: '', continueDecision: false })
@@ -595,6 +685,7 @@ const canRunAiDetection = computed(() => (
 const aiTargetCharacterCount = computed(() => (
   aiSelection.active ? aiSelection.characters : documentCharacterCount.value
 ))
+const aiRequestedCharacterCount = computed(() => aiDetection.snapshotText.length)
 const aiScorePercent = computed(() => Math.round((aiDetection.result?.score || 0) * 100))
 const aiFractionPercent = computed(() => Math.round((aiDetection.result?.ai_fraction || 0) * 100))
 const aiVerdictLabel = computed(() => {
@@ -734,7 +825,14 @@ function resetAiDetection(status = 'idle') {
 
 function invalidateAiDetectionForEdit() {
   const wasActive = aiDetection.status === 'loading' || aiDetection.status === 'success'
+  const previousText = aiDetection.snapshotText
+  const previousScope = aiDetection.scope
   resetAiDetection(wasActive ? 'stale' : 'idle')
+  if (wasActive) {
+    aiDetection.snapshotText = previousText
+    aiDetection.scope = previousScope
+  }
+  pendingAiSnapshot = null
 }
 
 function autocompleteSessionId() {
@@ -1723,6 +1821,21 @@ function closeMoreMenu() {
   nextTick(() => moreButtonRef.value?.focus())
 }
 
+function handleToolbarEscape() {
+  const activeMenu = openToolbarMenu.value
+  if (!activeMenu) {
+    closeMoreMenu()
+    return
+  }
+  openToolbarMenu.value = null
+  const trigger = {
+    align: alignmentTriggerRef,
+    textColor: textColorTriggerRef,
+    highlightColor: highlightColorTriggerRef,
+  }[activeMenu]
+  nextTick(() => trigger?.value?.focus())
+}
+
 function getAlignmentOptions() {
   return [...(toolbarRef.value?.querySelectorAll('.alignment-option') || [])]
 }
@@ -1762,6 +1875,59 @@ function setTextColor(value) {
 
 function setTextBackground(value) {
   if (editor.value && /^#[0-9a-f]{6}$/i.test(value)) editor.value.chain().focus().setBackgroundColor(value).run()
+}
+
+function resetTextColor() {
+  if (!editor.value || !toolbarState.color) return
+  editor.value.chain().focus().unsetColor().run()
+  openToolbarMenu.value = null
+  nextTick(() => textColorTriggerRef.value?.focus())
+}
+
+function resetTextBackground() {
+  if (!editor.value || !toolbarState.backgroundColor) return
+  editor.value.chain().focus().unsetBackgroundColor().run()
+  openToolbarMenu.value = null
+  nextTick(() => highlightColorTriggerRef.value?.focus())
+}
+
+function openAnalysisModal(type, trigger = null) {
+  if (!mobileIssuesMode.value || !['quality', 'ai'].includes(type)) return
+  analysisModalReturnFocus = trigger || document.activeElement
+  analysisModal.value = type
+  closeToolbarMenus()
+  nextTick(() => analysisModalRef.value?.focus())
+}
+
+function closeAnalysisModal() {
+  if (!analysisModal.value) return
+  analysisModal.value = null
+  const returnFocus = analysisModalReturnFocus
+  analysisModalReturnFocus = null
+  nextTick(() => returnFocus?.isConnected && returnFocus.focus?.())
+}
+
+function trapAnalysisModalFocus(event) {
+  const modal = analysisModalRef.value
+  if (!modal) return
+  const focusable = [...modal.querySelectorAll('button:not(:disabled), input:not(:disabled), [tabindex]:not([tabindex="-1"])')]
+  if (!focusable.length) {
+    event.preventDefault()
+    modal.focus()
+    return
+  }
+  const first = focusable[0]
+  const last = focusable[focusable.length - 1]
+  if (document.activeElement === modal) {
+    event.preventDefault()
+    ;(event.shiftKey ? last : first).focus()
+  } else if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault()
+    last.focus()
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault()
+    first.focus()
+  }
 }
 
 async function copyAllText() {
@@ -1842,12 +2008,15 @@ function mapAiDetectionSegments(segments, snapshot) {
   return mapped
 }
 
-function buildAiDetectionSnapshot(editorInstance) {
+function buildAiDetectionSnapshot(editorInstance, scope = 'document', range = null) {
   const documentSnapshot = buildDocumentSnapshot(editorInstance)
-  const { from, to, empty } = editorInstance.state.selection
-  if (empty) {
+  if (scope !== 'selection') {
     return { ...documentSnapshot, documentText: documentSnapshot.text, scope: 'document' }
   }
+
+  const selection = range || editorInstance.state.selection
+  const { from, to, empty } = selection
+  if (empty) return { ...documentSnapshot, documentText: documentSnapshot.text, scope: 'document' }
 
   const rawFrom = rawPositionFromDocument(documentSnapshot, from)
   const rawTo = rawPositionFromDocument(documentSnapshot, to)
@@ -1874,16 +2043,61 @@ function buildAiDetectionSnapshot(editorInstance) {
   }
 }
 
-async function requestAiDetection() {
-  if (!editor.value) return
-  if (!appStore.user) {
-    appStore.openAuth('login', requestAiDetection)
+function showAiSurface(trigger = null) {
+  if (mobileIssuesMode.value) {
+    openAnalysisModal('ai', trigger)
     return
   }
-  const snapshot = buildAiDetectionSnapshot(editor.value)
-  if (snapshot.text.length < AI_DETECT_MIN_CHARACTERS || snapshot.text.length > AI_DETECT_MAX_CHARACTERS) return
+  activeAnalysisTab.value = 'ai'
+  if (window.innerWidth <= 900) {
+    nextTick(() => aiPanelRef.value?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }))
+  }
+}
 
+function analyzeWholeDocument(trigger = aiTriggerRef.value) {
+  if (!editor.value) return
+  const snapshot = buildAiDetectionSnapshot(editor.value, 'document')
+  showAiSurface(trigger)
+  void requestAiDetection(snapshot)
+}
+
+function analyzeSelection(event) {
+  if (!editor.value) return
+  const { from, to, empty } = editor.value.state.selection
+  if (empty) return
+  const snapshot = buildAiDetectionSnapshot(editor.value, 'selection', { from, to, empty })
+  showAiSurface(event?.currentTarget || null)
+  void requestAiDetection(snapshot)
+}
+
+function analyzeFromSidebar() {
+  if (!editor.value) return
+  const scope = aiSelection.active ? 'selection' : 'document'
+  const snapshot = buildAiDetectionSnapshot(editor.value, scope)
+  void requestAiDetection(snapshot)
+}
+
+function resumePendingAiDetection() {
+  if (pendingAiSnapshot) void requestAiDetection(pendingAiSnapshot)
+}
+
+async function requestAiDetection(snapshot) {
+  if (!editor.value || !snapshot) return
+  pendingAiSnapshot = snapshot
   resetAiDetection()
+  aiDetection.snapshotText = snapshot.text
+  aiDetection.scope = snapshot.scope
+
+  if (snapshot.text.length < AI_DETECT_MIN_CHARACTERS || snapshot.text.length > AI_DETECT_MAX_CHARACTERS) return
+  if (!appStore.user) {
+    appStore.openAuth('login', () => requestAiDetection(snapshot))
+    return
+  }
+  if (buildDocumentSnapshot(editor.value).text !== snapshot.documentText) {
+    aiDetection.status = 'stale'
+    return
+  }
+
   const sequence = aiDetectionSequence
   const controller = new AbortController()
   activeAiDetectionController = controller
@@ -1904,6 +2118,7 @@ async function requestAiDetection() {
     const segments = mapAiDetectionSegments(response.segments, snapshot)
     aiDetection.result = { ...response, segments }
     aiDetection.status = 'success'
+    pendingAiSnapshot = null
     editor.value.commands.setAiDetectionHighlights(segments.map(segment => segment._range))
   } catch (error) {
     if (error.isCanceled || error.name === 'CanceledError' || sequence !== aiDetectionSequence) return
@@ -1918,12 +2133,15 @@ async function requestAiDetection() {
 
 function focusAiSegment(segment) {
   if (!editor.value || !segment?._range) return
+  closeAnalysisModal()
   const position = Math.min(segment._range.from, editor.value.state.doc.content.size)
-  const dom = editor.value.view.domAtPos(position).node
-  const element = dom.nodeType === Node.TEXT_NODE ? dom.parentElement : dom
-  element?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
-  editor.value.commands.setTextSelection(segment._range)
-  editor.value.commands.focus()
+  nextTick(() => {
+    const dom = editor.value.view.domAtPos(position).node
+    const element = dom.nodeType === Node.TEXT_NODE ? dom.parentElement : dom
+    element?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+    editor.value.commands.setTextSelection(segment._range)
+    editor.value.commands.focus()
+  })
 }
 
 function clearIssues(editorInstance = editor.value) {
@@ -2535,6 +2753,7 @@ function handleWindowResize() {
   mobileMorePortal.value = window.innerWidth <= 600
   updateMobileViewportInset()
   mobileIssuesMode.value = window.innerWidth <= 700
+  if (!mobileIssuesMode.value && analysisModal.value) closeAnalysisModal()
   if (mobileIssuesMode.value) activeIssueId.value = null
   compactEditor.value = window.innerWidth <= 1024
   if (editor.value) syncToolbarState(editor.value)
@@ -2543,7 +2762,7 @@ function handleWindowResize() {
 
 function updateMobileViewportInset() {
   const viewport = window.visualViewport
-  if (!viewport || window.innerWidth > 600) {
+  if (!viewport || window.innerWidth > 700) {
     mobileViewportBottomInset.value = 0
     return
   }
@@ -2592,6 +2811,8 @@ onDeactivated(() => {
   // The confirmation dialog lives inside this cached view, so do not leave an
   // invisible guard active while the user is on Practice.
   appStore.setLogoutGuard(null)
+  analysisModal.value = null
+  analysisModalReturnFocus = null
 })
 
 onBeforeUnmount(() => {
@@ -2794,22 +3015,6 @@ onBeforeUnmount(() => {
   align-items: center;
 }
 
-.direct-color-input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  padding: 0;
-  border: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.color-trigger:focus-within {
-  outline: 2px solid #8b5cf6;
-  outline-offset: 2px;
-}
-
 .icon-button {
   display: inline-flex;
   align-items: center;
@@ -2826,6 +3031,50 @@ onBeforeUnmount(() => {
   font-size: 15px;
   font-weight: 700;
 }
+
+.color-popover {
+  display: grid;
+  width: 178px;
+  gap: 7px;
+}
+
+.color-picker-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 7px;
+  color: var(--text-h);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.color-picker-row input {
+  width: 38px;
+  height: 30px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.color-reset-button {
+  min-height: 34px;
+  padding: 7px 9px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text-h);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.color-reset-button:hover:not(:disabled) { border-color: #c4b5fd; background: var(--accent-bg); color: var(--brand-color); }
+.color-reset-button:disabled { opacity: .45; cursor: not-allowed; }
 
 .color-swatch {
   position: absolute;
@@ -2895,6 +3144,18 @@ onBeforeUnmount(() => {
 
 .copy-button--success { color: #047857; }
 .copy-button--error { color: #b91c1c; }
+.mobile-copy-button { display: none; }
+
+.mobile-analysis-trigger {
+  display: none;
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+}
+
+.mobile-analysis-trigger svg { width: 18px; height: 18px; }
+.mobile-analysis-trigger strong { color: var(--brand-color); font-size: 12px; line-height: 1; }
 
 .grammar-issues-button {
   position: relative;
@@ -3050,6 +3311,54 @@ onBeforeUnmount(() => {
 .document-delete-button { flex: 0 0 32px; width: 32px; height: 32px; margin-right: 5px; border: 0; border-radius: 8px; background: transparent; color: #94a3b8; cursor: pointer; }
 .document-delete-button:hover { background: #fee2e2; color: #b91c1c; }
 .document-delete-button svg { width: 15px; height: 15px; }
+
+.analysis-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 250;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  padding: 12px 12px calc(12px + var(--mobile-viewport-bottom-inset, 0px));
+  background: rgba(15, 11, 24, .58);
+  backdrop-filter: blur(5px);
+}
+
+.analysis-modal {
+  display: flex;
+  flex-direction: column;
+  width: min(430px, 100%);
+  max-height: min(680px, calc(100dvh - 24px - var(--mobile-viewport-bottom-inset, 0px)));
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  outline: none;
+  background: var(--surface);
+  color: var(--text-h);
+  box-shadow: 0 24px 60px rgba(25, 18, 42, .34);
+}
+
+.analysis-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex: 0 0 auto;
+  padding: 15px 17px;
+  border-bottom: 1px solid var(--border);
+}
+
+.analysis-modal-header span { color: var(--brand-color); font-size: 10px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.analysis-modal-header h2 { margin: 2px 0 0; font-size: 19px; }
+.analysis-modal-close { display: grid; place-items: center; flex: 0 0 32px; width: 32px; height: 32px; padding: 0; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); color: var(--text-h); font-size: 22px; cursor: pointer; }
+.analysis-modal-close:hover { background: var(--accent-bg); color: var(--brand-color); }
+.analysis-modal-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.analysis-modal-body.quality-card { display: grid; width: 100%; min-height: 390px; aspect-ratio: auto; border-radius: 0; }
+.analysis-modal-body.ai-detector-content { padding: 18px; }
+.analysis-modal-enter-active, .analysis-modal-leave-active { transition: opacity 180ms ease; }
+.analysis-modal-enter-active .analysis-modal, .analysis-modal-leave-active .analysis-modal { transition: transform 180ms ease, opacity 180ms ease; }
+.analysis-modal-enter-from, .analysis-modal-leave-to { opacity: 0; }
+.analysis-modal-enter-from .analysis-modal, .analysis-modal-leave-to .analysis-modal { opacity: 0; transform: translateY(8px) scale(.98); }
 
 .decision-overlay {
   position: fixed;
@@ -3954,6 +4263,14 @@ onBeforeUnmount(() => {
   white-space: normal;
 }
 
+:root[data-theme='dark'] .issue-card-error {
+  color: #fb7185;
+}
+
+:root[data-theme='dark'] .issue-card-suggestion {
+  color: #4ade80;
+}
+
 .issue-card-explanation {
   color: #475569;
   font-size: 13px;
@@ -4449,6 +4766,15 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 700px) {
+  .comment-bubble {
+    z-index: 120;
+    max-width: calc(100vw - 16px);
+  }
+  .mobile-analysis-trigger { display: inline-flex; align-items: center; justify-content: center; }
+  .desktop-copy-button { display: none; }
+  .mobile-copy-button { display: inline-flex; align-items: center; justify-content: center; }
+  .issues-sidebar .quality-panel,
+  .issues-sidebar .ai-detector-panel { display: none; }
   .documents-drawer {
     top: var(--app-header-height, 54px);
     height: calc(100% - var(--app-header-height, 54px));

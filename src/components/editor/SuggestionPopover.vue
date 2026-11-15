@@ -346,4 +346,16 @@ const floatingStyles = computed(() => {
   color: #111827;
 }
 
+:global(:root[data-theme='dark'] .diff-original) {
+  color: #fb7185;
+}
+
+:global(:root[data-theme='dark'] .candidate-pill--selected) {
+  color: #4ade80 !important;
+}
+
+:global(:root[data-theme='dark'] .badge--grammar) {
+  color: #fb7185;
+}
+
 </style>
