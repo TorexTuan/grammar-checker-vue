@@ -1,4 +1,4 @@
-import apiClient, { setCsrfToken } from './index'
+import apiClient, { setAuthToken, setCsrfToken } from './index'
 
 export const authApi = {
   async csrf() {
@@ -9,13 +9,22 @@ export const authApi = {
   me() {
     return apiClient.get('/auth/me/')
   },
-  register(email, password) {
-    return apiClient.post('/auth/register/', { email, password })
+  async register(email, password) {
+    const response = await apiClient.post('/auth/register/', { email, password })
+    setAuthToken(response.token)
+    return response
   },
-  login(email, password) {
-    return apiClient.post('/auth/login/', { email, password })
+  async login(email, password) {
+    const response = await apiClient.post('/auth/login/', { email, password })
+    setAuthToken(response.token)
+    return response
   },
-  logout() {
-    return apiClient.post('/auth/logout/', {})
+  async logout() {
+    try {
+      return await apiClient.post('/auth/logout/', {})
+    } finally {
+      setAuthToken('')
+      setCsrfToken('')
+    }
   }
 }

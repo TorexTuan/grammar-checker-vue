@@ -61,7 +61,7 @@
               <svg class="more-button__icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="12" cy="19" r="1.8" /></svg>
             </button>
             <Teleport to="body" :disabled="!mobileMorePortal">
-            <div id="toolbar-extra-controls" class="toolbar-extra-controls" :class="{ 'is-mobile-open': mobileMorePortal && moreOpen }" @keydown.esc.stop.prevent="closeMoreMenu">
+            <div id="toolbar-extra-controls" class="toolbar-extra-controls" :class="{ 'is-mobile-open': mobileMorePortal && moreOpen }" :style="mobileMoreStyle" @keydown.esc.stop.prevent="closeMoreMenu">
               <button type="button" class="format-button format-button--bold" :class="{ 'is-active': toolbarState.bold }" :aria-pressed="toolbarState.bold" aria-label="Bold" title="Bold" @mousedown.prevent @click="editor?.chain().focus().toggleBold().run()">B</button>
               <button type="button" class="format-button format-button--italic" :class="{ 'is-active': toolbarState.italic }" :aria-pressed="toolbarState.italic" aria-label="Italic" title="Italic" @mousedown.prevent @click="editor?.chain().focus().toggleItalic().run()">I</button>
               <button type="button" class="format-button format-button--underline" :class="{ 'is-active': toolbarState.underline }" :aria-pressed="toolbarState.underline" aria-label="Underline" title="Underline" @mousedown.prevent @click="editor?.chain().focus().toggleUnderline().run()">U</button>
@@ -500,6 +500,10 @@ const moreButtonRef = ref(null)
 const alignmentTriggerRef = ref(null)
 const moreOpen = ref(false)
 const mobileMorePortal = ref(false)
+const mobileViewportBottomInset = ref(0)
+const mobileMoreStyle = computed(() => ({
+  '--mobile-viewport-bottom-inset': `${mobileViewportBottomInset.value}px`
+}))
 const openToolbarMenu = ref(null)
 const paperRef = ref(null)
 const commentInputRef = ref(null)
@@ -2529,11 +2533,24 @@ const handleDocumentClick = (e) => {
 
 function handleWindowResize() {
   mobileMorePortal.value = window.innerWidth <= 600
+  updateMobileViewportInset()
   mobileIssuesMode.value = window.innerWidth <= 700
   if (mobileIssuesMode.value) activeIssueId.value = null
   compactEditor.value = window.innerWidth <= 1024
   if (editor.value) syncToolbarState(editor.value)
   scheduleCommentLayout()
+}
+
+function updateMobileViewportInset() {
+  const viewport = window.visualViewport
+  if (!viewport || window.innerWidth > 600) {
+    mobileViewportBottomInset.value = 0
+    return
+  }
+  mobileViewportBottomInset.value = Math.max(
+    0,
+    Math.round(window.innerHeight - viewport.height - viewport.offsetTop)
+  )
 }
 
 watch(() => appStore.user, async (user, previousUser) => {
@@ -2553,11 +2570,14 @@ watch(() => appStore.user, async (user, previousUser) => {
 onMounted(() => {
   window.addEventListener('click', handleDocumentClick)
   window.addEventListener('resize', handleWindowResize)
+  window.visualViewport?.addEventListener('resize', updateMobileViewportInset)
+  window.visualViewport?.addEventListener('scroll', updateMobileViewportInset)
   window.addEventListener('pagehide', handlePageHide)
   appStore.setLogoutGuard(confirmUnsaved)
   resizeObserver = new ResizeObserver(scheduleCommentLayout)
   if (paperRef.value) resizeObserver.observe(paperRef.value)
   handleWindowResize()
+  updateMobileViewportInset()
 })
 
 onActivated(() => {
@@ -2577,6 +2597,8 @@ onDeactivated(() => {
 onBeforeUnmount(() => {
   window.removeEventListener('click', handleDocumentClick)
   window.removeEventListener('resize', handleWindowResize)
+  window.visualViewport?.removeEventListener('resize', updateMobileViewportInset)
+  window.visualViewport?.removeEventListener('scroll', updateMobileViewportInset)
   window.removeEventListener('pagehide', handlePageHide)
   appStore.setLogoutGuard(null)
   resizeObserver?.disconnect()
@@ -4406,7 +4428,7 @@ onBeforeUnmount(() => {
     position: fixed;
     top: auto;
     right: 12px;
-    bottom: calc(12px + env(safe-area-inset-bottom));
+    bottom: calc(12px + env(safe-area-inset-bottom) + var(--mobile-viewport-bottom-inset, 0px));
     left: 12px;
     z-index: 260;
     max-width: none;

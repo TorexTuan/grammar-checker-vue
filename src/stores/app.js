@@ -25,7 +25,6 @@ export const useAppStore = defineStore('app', {
       this.authReady = false
       this.authInitializationError = ''
       try {
-        await authApi.csrf()
         const response = await authApi.me()
         this.user = response.user
         if (this.user) await this.fetchDocuments()
@@ -54,12 +53,9 @@ export const useAppStore = defineStore('app', {
       this.authError = ''
       this.authFieldErrors = {}
       try {
-        await authApi.csrf()
         const response = mode === 'register'
           ? await authApi.register(email, password)
           : await authApi.login(email, password)
-        // Django rotates the CSRF secret after a successful login.
-        await authApi.csrf()
         this.user = response.user
         this.authOpen = false
         await this.fetchDocuments()
@@ -82,7 +78,6 @@ export const useAppStore = defineStore('app', {
       if (this.logoutGuard && !(await this.logoutGuard())) return false
       this.loading = true
       try {
-        await authApi.csrf()
         await authApi.logout()
         this.user = null
         this.documents = []
