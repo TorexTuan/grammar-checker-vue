@@ -109,6 +109,17 @@
             <input v-model="answer" type="text" autocomplete="off" :disabled="currentItem.answered" placeholder="Enter only the missing word or phrase" @keydown.enter.prevent="submitAnswer" />
           </label>
 
+          <div v-if="currentItem.exercise_type === 'fill_blank' && !currentItem.answered && hintLevels.length" class="question-hints">
+            <button v-if="revealedHintLevel < hintLevels.length" type="button" class="hint-button" @click="revealNextHint">
+              {{ revealedHintLevel ? 'Show another hint' : 'Show hint' }}
+            </button>
+            <ol v-if="visibleHints.length" aria-live="polite">
+              <li v-for="(hint, index) in visibleHints" :key="`${currentItem.item_id}-hint-${index}`">
+                <strong>Hint {{ index + 1 }}</strong><span>{{ hint }}</span>
+              </li>
+            </ol>
+          </div>
+
           <div v-if="currentItem.answered" class="answer-feedback" :class="currentItem.is_correct ? 'is-correct' : 'is-wrong'" role="status">
             <div><strong>{{ currentItem.is_correct ? 'Correct!' : 'Not quite yet' }}</strong><span>Correct answer: {{ currentItem.correct_answer }}</span></div>
             <p>{{ currentItem.explanation }}</p>
@@ -146,19 +157,16 @@ const pageError = ref('')
 const answerError = ref('')
 const scoreControlRef = ref(null)
 const scorePopoverOpen = ref(false)
+const revealedHintLevel = ref(0)
 
 const currentItem = computed(() => session.value?.items?.[currentIndex.value] || null)
-const verbHintCategories = new Set(['verb_tense', 'subject_verb_agreement', 'other_grammar'])
-const inlineHint = computed(() => (
-  currentItem.value?.exercise_type === 'fill_blank' &&
-  !!currentItem.value?.hint &&
-  (verbHintCategories.has(currentItem.value.category) || currentItem.value.category === 'word_form')
-) ? String(currentItem.value.hint).trim() : '')
-const displayPrompt = computed(() => {
-  const prompt = currentItem.value?.prompt || ''
-  if (!inlineHint.value || prompt.includes(`(${inlineHint.value})`)) return prompt
-  return prompt.replace(/_{2,}/, `(${inlineHint.value})$&`)
+const displayPrompt = computed(() => currentItem.value?.prompt || '')
+const hintLevels = computed(() => {
+  if (currentItem.value?.exercise_type !== 'fill_blank') return []
+  if (Array.isArray(currentItem.value.hint_levels)) return currentItem.value.hint_levels.filter(Boolean)
+  return currentItem.value?.hint ? [String(currentItem.value.hint).trim()] : []
 })
+const visibleHints = computed(() => hintLevels.value.slice(0, revealedHintLevel.value))
 const canStart = computed(() => selectedMode.value === 'general' || !!overview.value?.personalized?.available)
 const summaryMessage = computed(() => {
   const score = session.value?.correct || 0
@@ -249,6 +257,10 @@ function optionClass(option) {
   }
 }
 
+function revealNextHint() {
+  revealedHintLevel.value = Math.min(revealedHintLevel.value + 1, hintLevels.value.length)
+}
+
 async function submitAnswer() {
   const item = currentItem.value
   if (!item || item.answered || !answer.value.trim() || submitting.value) return
@@ -320,6 +332,10 @@ watch(() => store.user, (user, previous) => {
   }
 })
 
+watch(() => currentItem.value?.item_id, () => {
+  revealedHintLevel.value = 0
+})
+
 onMounted(() => {
   document.addEventListener('pointerdown', closeScorePopoverOnOutsideClick)
   if (store.authReady && store.user) initialize()
@@ -360,6 +376,7 @@ onBeforeUnmount(() => {
 .question-card { padding: 4px 10px 8px; }.question-card h2 { margin: 0 0 24px; font-size: clamp(22px, 4vw, 30px); line-height: 1.35; }
 .answer-options { display: grid; gap: 10px; }.answer-options button { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 9px 13px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text-h); text-align: left; cursor: pointer; }.answer-options button > span { display: grid; place-items: center; flex: 0 0 30px; height: 30px; border-radius: 8px; background: var(--accent-bg); color: var(--brand-color); }.answer-options button.is-selected { border-color: #7c3aed; background: var(--accent-bg); }.answer-options button.is-correct { border-color: #22c55e; background: rgba(34,197,94,.09); }.answer-options button.is-wrong { border-color: #ef4444; background: rgba(239,68,68,.08); }
 .fill-answer { display: grid; gap: 8px; }.fill-answer span { font-size: 12px; font-weight: 900; }.fill-answer input { height: 50px; box-sizing: border-box; padding: 0 14px; border: 1px solid var(--border); border-radius: 12px; outline: none; background: var(--surface); color: var(--text-h); font: inherit; }.fill-answer input:focus { border-color: #8b5cf6; box-shadow: 0 0 0 3px rgba(139,92,246,.15); }
+.question-hints { display: grid; justify-items: start; gap: 10px; margin-top: 12px; }.hint-button { min-height: 36px; padding: 0 13px; border: 1px solid #a78bfa; border-radius: 9px; background: var(--accent-bg); color: var(--brand-color); font: inherit; font-size: 12px; font-weight: 900; cursor: pointer; }.question-hints ol { display: grid; gap: 8px; width: 100%; box-sizing: border-box; margin: 0; padding: 12px 14px 12px 34px; border-left: 3px solid #8b5cf6; border-radius: 8px; background: var(--accent-bg); }.question-hints li { padding-left: 4px; color: var(--text); font-size: 13px; line-height: 1.5; }.question-hints li strong { display: block; color: var(--brand-color); font-size: 11px; text-transform: uppercase; }.question-hints li span { display: block; }
 .answer-feedback { margin-top: 18px; padding: 16px; border: 1px solid; border-radius: 13px; }.answer-feedback > div { display: flex; justify-content: space-between; gap: 12px; }.answer-feedback > div strong, .answer-feedback > div span { color: inherit; }.answer-feedback p { margin: 10px 0 0; color: inherit; font-size: 13px; line-height: 1.55; }.answer-feedback.is-correct { border-color: #86efac; background: rgba(34,197,94,.08); color: #166534; }.answer-feedback.is-wrong { border-color: #fca5a5; background: rgba(239,68,68,.07); color: #991b1b; }
 :global(:root[data-theme='dark'] .answer-options button.is-correct),
 :global(:root[data-theme='dark'] .answer-options button.is-correct > span),

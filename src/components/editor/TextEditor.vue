@@ -169,8 +169,10 @@
           <button type="button" @mousedown.prevent @click="openCommentComposer">Add comment</button>
           <span class="comment-bubble-divider" aria-hidden="true"></span>
           <button type="button" @mousedown.prevent @click="openProfessionalRewrite">Professional rewrite</button>
-          <span class="comment-bubble-divider" aria-hidden="true"></span>
-          <button type="button" @mousedown.prevent @click="analyzeSelection">AI Detector</button>
+          <template v-if="aiSelection.characters >= AI_DETECT_MIN_CHARACTERS">
+            <span class="comment-bubble-divider" aria-hidden="true"></span>
+            <button type="button" @mousedown.prevent @click="analyzeSelection">AI Detector</button>
+          </template>
         </bubble-menu>
         <div v-if="composer.visible" class="comment-composer" :style="composerStyle">
           <label for="comment-note">{{ composer.editingId ? 'Edit comment' : 'New comment' }}</label>
@@ -312,11 +314,6 @@
             </button>
           </div>
           <div id="ai-detector-content" class="ai-detector-content" :aria-busy="aiDetection.status === 'loading'">
-            <template v-if="!appStore.user">
-              <p>Sign in to analyze whether this text shows patterns associated with AI writing.</p>
-              <button type="button" class="ai-analyze-button" @click="analyzeFromSidebar">Sign in to analyze</button>
-            </template>
-            <template v-else>
               <p class="ai-detector-scope-hint">
                 {{ aiSelection.active ? `Selected passage: ${aiSelection.characters.toLocaleString()} characters` : 'No text selected — the full document will be analyzed.' }}
               </p>
@@ -359,7 +356,6 @@
                 <p v-else class="ai-detector-hint">No individual passages were flagged for review.</p>
                 <p class="ai-detector-disclaimer">This result is an estimate and should not be treated as proof.</p>
               </div>
-            </template>
           </div>
         </section>
         <section id="analysis-panel-grammar" class="grammar-panel analysis-tab-panel" :class="{ 'is-active': activeAnalysisTab === 'grammar' }" role="tabpanel" aria-labelledby="analysis-tab-grammar">
@@ -445,7 +441,6 @@
               <p class="ai-detector-scope-hint">{{ aiDetection.scope === 'selection' ? `Selected passage: ${aiRequestedCharacterCount.toLocaleString()} characters` : `Full document: ${aiRequestedCharacterCount.toLocaleString()} characters` }}</p>
               <p v-if="aiRequestedCharacterCount < AI_DETECT_MIN_CHARACTERS" class="ai-detector-hint">Add {{ AI_DETECT_MIN_CHARACTERS - aiRequestedCharacterCount }} more character(s) to the {{ aiDetection.scope === 'selection' ? 'selection' : 'document' }}.</p>
               <p v-else-if="aiRequestedCharacterCount > AI_DETECT_MAX_CHARACTERS" class="ai-detector-hint ai-detector-hint--error">AI Detector supports up to {{ AI_DETECT_MAX_CHARACTERS.toLocaleString() }} characters.</p>
-              <template v-else-if="!appStore.user"><p class="ai-detector-message">Sign in to analyze whether this text shows patterns associated with AI writing.</p><button type="button" class="ai-analyze-button" @click="resumePendingAiDetection">Sign in to analyze</button></template>
               <div v-else-if="aiDetection.status === 'loading'" class="ai-detector-message" role="status"><span class="rewrite-spinner" aria-hidden="true"></span>Analyzing writing patterns…</div>
               <p v-else-if="aiDetection.status === 'error'" class="ai-detector-message ai-detector-message--error" role="alert">{{ aiDetection.error }}</p>
               <p v-else-if="aiDetection.status === 'stale'" class="ai-detector-message" role="status">Text changed — analyze again.</p>
@@ -671,14 +666,13 @@ const activeIssueId = ref(null)
 const issueList = computed(() => Object.values(issuesMap).sort((a, b) => a._range.from - b._range.from))
 const QUALITY_MIN_WORDS = 20
 const QUALITY_MAX_CHARACTERS = 10000
-const AI_DETECT_MIN_CHARACTERS = 300
+const AI_DETECT_MIN_CHARACTERS = 100
 const AI_DETECT_MAX_CHARACTERS = 10000
 const canAssessQuality = computed(() => (
   documentWordCount.value >= QUALITY_MIN_WORDS &&
   documentCharacterCount.value <= QUALITY_MAX_CHARACTERS
 ))
 const canRunAiDetection = computed(() => (
-  !!appStore.user &&
   aiTargetCharacterCount.value >= AI_DETECT_MIN_CHARACTERS &&
   aiTargetCharacterCount.value <= AI_DETECT_MAX_CHARACTERS
 ))
@@ -2077,10 +2071,6 @@ function analyzeFromSidebar() {
   void requestAiDetection(snapshot)
 }
 
-function resumePendingAiDetection() {
-  if (pendingAiSnapshot) void requestAiDetection(pendingAiSnapshot)
-}
-
 async function requestAiDetection(snapshot) {
   if (!editor.value || !snapshot) return
   pendingAiSnapshot = snapshot
@@ -2089,10 +2079,6 @@ async function requestAiDetection(snapshot) {
   aiDetection.scope = snapshot.scope
 
   if (snapshot.text.length < AI_DETECT_MIN_CHARACTERS || snapshot.text.length > AI_DETECT_MAX_CHARACTERS) return
-  if (!appStore.user) {
-    appStore.openAuth('login', () => requestAiDetection(snapshot))
-    return
-  }
   if (buildDocumentSnapshot(editor.value).text !== snapshot.documentText) {
     aiDetection.status = 'stale'
     return
