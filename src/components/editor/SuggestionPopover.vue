@@ -272,8 +272,9 @@ const floatingStyles = computed(() => {
 
 .candidate-pill--selected {
   background-color: #d1fae5 !important;
-  color: #065f46 !important;
+  color: #064e3b !important;
   border-color: #a7f3d0 !important;
+  font-weight: 700;
   box-shadow: 0 1px 2px rgba(6, 95, 70, 0.1);
 }
 
@@ -351,7 +352,8 @@ const floatingStyles = computed(() => {
 }
 
 :global(:root[data-theme='dark'] .candidate-pill--selected) {
-  color: #4ade80 !important;
+  color: #34d399 !important;
+  font-weight: 700;
 }
 
 :global(:root[data-theme='dark'] .badge--grammar) {
